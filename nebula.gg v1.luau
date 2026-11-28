@@ -7151,12 +7151,12 @@ end
 
 _G.nebula_notify = menuNotify
 
---AUTO SHOOT BUTTON
+-- ===== AUTO SHOOT BUTTON (shown by the "Show Auto Shoot Button" toggle) =====
 local autoShootBtnGui, autoShootBtn, autoShootIcon, autoShootFallback = nil, nil, nil, nil
 local autoShootBtnVisible = false
 local function buildAutoShootBtn()
     if autoShootBtnGui and autoShootBtnGui.Parent then return end
-    autoShootBtnGui = Instance.new("ScreenGui"); autoShootBtnGui.Name = "nebula_autoshoot"; autoShootBtnGui.ResetOnSpawn = false; autoShootBtnGui.IgnoreGuiInset = true; autoShootBtnGui.DisplayOrder = 999; autoShootBtnGui.Enabled = autoShootBtnVisible; autoShootBtnGui.Parent = LP:WaitForChild("PlayerGui")
+    autoShootBtnGui = Instance.new("ScreenGui"); autoShootBtnGui.Name = "crispy_autoshoot"; autoShootBtnGui.ResetOnSpawn = false; autoShootBtnGui.IgnoreGuiInset = true; autoShootBtnGui.DisplayOrder = 999; autoShootBtnGui.Enabled = autoShootBtnVisible; autoShootBtnGui.Parent = LP:WaitForChild("PlayerGui")
     autoShootBtn = Instance.new("TextButton"); autoShootBtn.Size = UDim2.new(0, 100, 0, 100); autoShootBtn.Position = UDim2.new(0, 16, 0.5, 60); autoShootBtn.BackgroundColor3 = Color3.fromRGB(15, 15, 20); autoShootBtn.BackgroundTransparency = 0.35; autoShootBtn.Text = ""; autoShootBtn.AutoButtonColor = false; autoShootBtn.Active = true; autoShootBtn.Draggable = true; autoShootBtn.Parent = autoShootBtnGui
     Instance.new("UICorner", autoShootBtn).CornerRadius = UDim.new(0, 14)
     autoShootIcon = Instance.new("ImageLabel"); autoShootIcon.Size = UDim2.new(0, 72, 0, 72); autoShootIcon.Position = UDim2.new(0.5, -36, 0.5, -36); autoShootIcon.BackgroundTransparency = 1; autoShootIcon.Image = "rbxassetid://7733961908"; autoShootIcon.ImageColor3 = Color3.fromRGB(255, 255, 255); autoShootIcon.ScaleType = Enum.ScaleType.Fit; autoShootIcon.Visible = false; autoShootIcon.Parent = autoShootBtn
@@ -7176,7 +7176,25 @@ RunService.RenderStepped:Connect(function()
     autoShootBtn.BackgroundTransparency = on and 0.15 or 0.5
 end)
 
-local window = library:window({ name = "nebula.", suffix = "tech", gameInfo = "Da Strike" })
+local window = library:window({ name = "nebula", suffix = "tech", gameInfo = "Da Strike" })
+local ICON_ID = "rbxassetid://85488859556037"
+task.defer(function()
+    local root = library["items"]
+    if not root then return end
+    for _, d in ipairs(root:GetDescendants()) do
+        if d:IsA("TextLabel") and string.find(d.Text, "nebula") then
+            d.Position = d.Position + UDim2.new(0, 30, 0, 0)
+            local icon = Instance.new("ImageLabel")
+            icon.BackgroundTransparency = 1
+            icon.Image = ICON_ID
+            icon.Size = UDim2.new(0, 24, 0, 24)
+            icon.AnchorPoint = Vector2.new(0, 0.5)
+            icon.Position = UDim2.new(0, -28, 0.5, 0)
+            icon.Parent = d
+            break
+        end
+    end
+end)
 local IS_MOBILE = UIS.TouchEnabled and not UIS.KeyboardEnabled
 --aim viewer
 local AimViewer = (function()
@@ -7604,7 +7622,7 @@ local function partsFromValue(v)
     return parts
 end
 
---LEGITBOT
+-- ===== LEGITBOT =====
 window:seperator({name = "Combat"})
 local lt_ta = window:tab({ name = "Target Aim", tabs = { "Main" } })
 local lt_sa = window:tab({ name = "Silent Aim", tabs = { "Main" } })
@@ -7650,7 +7668,7 @@ ta_opts:toggle({ type = "toggle", name = "Auto Air", default = true, callback = 
 ta_opts:slider({ name = "Auto Air Delay", min = 0, max = 1, interval = 0.01, default = 0.2, callback = function(v) Aimlock.setAutoAirDelay(v) end })
 ta_opts:toggle({ type = "toggle", name = "Auto Lock if rejoin", default = false, callback = function(v) Aimlock.setAutoRelock(v) end })
 
---Silent Aim
+-- Silent Aim (TB-style, from crispy_silent_aim_tb_full.lua)
 local sa_sec = lt_sa:column({}):section({ name = "Silent Aim", default = true })
 sa_sec:toggle({ type = "toggle", name = "Enabled", default = false, callback = function(v)
     SilentAimPrediction.setEnabled(v); menuNotify("silent aim", v and "enabled" or "disabled")
@@ -7708,7 +7726,7 @@ tb_sec:toggle({ type = "toggle", name = "Knocked Check", default = false, callba
 tb_sec:toggle({ type = "toggle", name = "Forcefield Check", default = false, callback = function(v) TriggerBot.setForcefieldCheck(v) end })
 tb_sec:toggle({ type = "toggle", name = "Knife Check", default = false, callback = function(v) TriggerBot.setKnifeCheck(v) end })
 
---RAGE
+-- ===== RAGE =====
 window:seperator({name = "Movement"})
 local rb_mv = window:tab({ name = "Movement", tabs = { "Main" } })
 local rb_aa = window:tab({ name = "Anti Aim", tabs = { "Main" } })
@@ -7737,7 +7755,7 @@ mv_sec:slider({ name = "JumpPower Power", min = 1, max = 100, interval = 1, defa
 mv_sec:toggle({ type = "toggle", name = "Cframe", default = false, callback = function(v) CFrameSpeed.setEnabled(v) end })
 mv_sec:slider({ name = "Cframe Speed", min = 1, max = 100, interval = 1, default = 100, callback = function(v) CFrameSpeed.setSpeed(v) end })
 
---VISUALS
+-- ===== VISUALS =====
 window:seperator({name = "Visuals"})
 local vis_esp = window:tab({ name = "ESP", tabs = { "Main" } })
 local vis_lab = window:tab({ name = "Labels", tabs = { "Main" } })
@@ -7841,7 +7859,7 @@ bt_sec:toggle({ type = "toggle", name = "Rainbow", default = false, callback = f
 bt_sec:slider({ name = "Width", min = 0.1, max = 5, interval = 0.1, default = 1, callback = function(v) BulletTracer.setWidth(v) end })
 bt_sec:slider({ name = "Duration", min = 0.5, max = 10, interval = 0.1, default = 3, callback = function(v) BulletTracer.setDuration(v) end })
 
---TARGET
+-- ===== TARGET =====
 
 local selTarget = { Player = nil }
 local searchState = { query = "None" }
@@ -8020,7 +8038,7 @@ utilSec:toggle({ type = "toggle", name = "Fling", default = false, callback = fu
     else Fling.setEnabled(false); menuNotify("fling", "disabled") end
 end })
 
---MISC
+-- ===== MISC =====
 local ak_sec = tCol2:section({ name = "Auto Kill", size = 0.7, default = true })
 local akOn = false
 local ak_enable = ak_sec:toggle({ type = "toggle", name = "Auto Kill", default = false, callback = function(v)
@@ -8107,21 +8125,62 @@ end
 a_sec:button({ name = "Reset to Default", callback = function() FakeAnims.reset(); menuNotify("animations", "reset to defaults") end })
 
 local ab_sec = misc_ab:column({}):section({ name = "Auto Buy", default = true })
+-- names match the pads in workspace.MAP.Pads
+-- walks you to the pad, fires its ClickDetector, then walks you back
+local function buyAt(name)
+    if type(fireclickdetector) ~= "function" then return false, "no fireclickdetector" end
+    local map = Workspace:FindFirstChild("MAP")
+    local pads = map and map:FindFirstChild("Pads")
+    local pad = pads and pads:FindFirstChild(name)
+    if not pad then return false, "no pad " .. name end
+    local det = pad:FindFirstChildOfClass("ClickDetector")
+    if not det then return false, "no ClickDetector on " .. name end
+    local char = LP.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not root then return false, "no character" end
+
+    local saved = root.CFrame
+    local padPos = pad:GetPivot().Position
+    root.CFrame = CFrame.new(padPos + Vector3.new(0, 3, 3))
+    task.wait(0.2)
+    pcall(fireclickdetector, det)
+    task.wait(0.3)
+    if root.Parent then root.CFrame = saved end
+    return true
+end
+
+local function buyNow(name)
+    if not name then return end
+    task.spawn(function()
+        local ok, err = buyAt(name)
+        menuNotify("buy", ok and ("bought " .. name) or ("failed: " .. tostring(err)))
+    end)
+end
+
+-- the auto buy loop in the main script calls SafeFireClickDetector, so route it through the same walk-and-click
+SafeFireClickDetector = function(padName) return buyAt(padName) end
+
+AutoBuyState.SelectedFood = "[Pizza]"
+AutoBuyState.SelectedArmor = "[Medium Armor]"
+AutoBuyState.SelectedGun = "[Silencer]"
+
 ab_sec:toggle({ type = "toggle", name = "Auto Buy Food", default = false, callback = function(v) AutoBuyState.AutoFood = v end })
-ab_sec:dropdown({ name = "Food Type", items = { "[chicken]", "[burger]", "[pizza]", "[taco]", "[donut]" }, default = "[chicken]", callback = function(v)
-    local map = { ["[chicken]"] = "[Chicken]", ["[burger]"] = "[Burger]", ["[pizza]"] = "[Pizza]", ["[taco]"] = "[Taco]", ["[donut]"] = "[Donut]" }
-    AutoBuyState.SelectedFood = map[v] or "[Chicken]"
+ab_sec:dropdown({ name = "Food Type", items = { "[Pizza]", "[Super Pizza] - 5 Stomps", "[Sauce] - 5 Stomps", "[Donut]" }, default = "[Pizza]", callback = function(v)
+    AutoBuyState.SelectedFood = v
 end })
+ab_sec:button({ name = "Buy Food", callback = function() buyNow(AutoBuyState.SelectedFood) end })
+
 ab_sec:toggle({ type = "toggle", name = "Auto Buy Armor", default = false, callback = function(v) AutoBuyState.AutoArmor = v end })
-ab_sec:dropdown({ name = "Armor Type", items = { "[medium armor]", "[high-medium armor]" }, default = "[medium armor]", callback = function(v)
-    local map = { ["[medium armor]"] = "[Medium Armor]", ["[high-medium armor]"] = "[High-Medium Armor]" }
-    AutoBuyState.SelectedArmor = map[v] or "[Medium Armor]"
+ab_sec:dropdown({ name = "Armor Type", items = { "[Medium Armor]", "[Super Armor] - 10 Stomps" }, default = "[Medium Armor]", callback = function(v)
+    AutoBuyState.SelectedArmor = v
 end })
+ab_sec:button({ name = "Buy Armor", callback = function() buyNow(AutoBuyState.SelectedArmor) end })
+
 ab_sec:toggle({ type = "toggle", name = "Auto Buy Guns", default = false, callback = function(v) AutoBuyState.AutoGun = v end })
-ab_sec:dropdown({ name = "Gun Types", items = { "[silencer]", "[usp]", "[tactical shotgun]" }, default = "[silencer]", callback = function(v)
-    local map = { ["[silencer]"] = "[Silencer]", ["[usp]"] = "[USP]", ["[tactical shotgun]"] = "[Tactical Shotgun]" }
-    AutoBuyState.SelectedGun = map[v] or "[Silencer]"
+ab_sec:dropdown({ name = "Gun Types", items = { "[Silencer]", "[USP]", "[Tactical Shotgun]" }, default = "[Silencer]", callback = function(v)
+    AutoBuyState.SelectedGun = v
 end })
+ab_sec:button({ name = "Buy Gun", callback = function() buyNow(AutoBuyState.SelectedGun) end })
 
 local hs_sec = misc_hs:column({}):section({ name = "Hit Sounds", default = true })
 hs_sec:toggle({ type = "toggle", name = "Enable", default = false, callback = function(v) HitSounds.SetEnabled(v) end })
@@ -8155,7 +8214,7 @@ sn_sec:button({ name = "Check Now", callback = function()
 end })
 
 
---CONFIGS (Milenium's built-in Settings tab)
+-- ===== CONFIGS (Milenium's built-in Settings tab) =====
 window:seperator({name = "Settings"})
 local cfg_tab = window:tab({name = "Configs", tabs = {"Main"}})
 local cfg_sec = cfg_tab:column({}):section({name = "Configs", default = true})
@@ -8258,7 +8317,7 @@ task.spawn(function()
     end
 end)
 
---MOBILE ONLY
+-- ===== MOBILE ONLY =====
 if IS_MOBILE then
     local mgui = Instance.new("ScreenGui")
     mgui.Name = "nebula_mobile"; mgui.ResetOnSpawn = false; mgui.IgnoreGuiInset = true; mgui.DisplayOrder = 1000; mgui.Parent = CoreGui
