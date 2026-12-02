@@ -3833,6 +3833,38 @@ local function ResolveMultiAimPart(character, parts)
     return character:FindFirstChild("HumanoidRootPart")
 end
 local dot_gradient_ref = nil
+-- ===== WHITELIST / BLACKLIST =====
+local WL = { whitelist = {}, blacklist = {} }
+
+local function wlPlayerNames()
+    local t = {}
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LP then table.insert(t, p.Name) end
+    end
+    return t
+end
+
+local function namesFrom(v)
+    local set = {}
+    if type(v) == "table" then
+        for k, val in pairs(v) do
+            if val == true then set[k] = true
+            elseif type(k) == "number" and type(val) == "string" then set[val] = true end
+        end
+    elseif type(v) == "string" then
+        set[v] = true
+    end
+    return set
+end
+
+-- whitelisted players are always skipped; while the blacklist has entries, anyone not on it is skipped
+local function isPlayerSkipped(p)
+    if not p or p == LP then return true end
+    if WL.whitelist[p.Name] then return true end
+    if next(WL.blacklist) ~= nil and not WL.blacklist[p.Name] then return true end
+    return false
+end
+_G.NEBULA_SKIP = isPlayerSkipped
 
 --aimlock
 local Aimlock = (function()
@@ -4262,6 +4294,7 @@ local SilentAimPrediction = (function()
         local center = screen_center(); local radius = FOV_BASE * FOV_RADIUS_MULT; local closest
         for _, p in ipairs(Players:GetPlayers()) do
             if p == player then continue end
+                        if _G.NEBULA_SKIP and _G.NEBULA_SKIP(p) then continue end
             local char = p.Character
             if not char then continue end
             local part = ResolveMultiAimPart(char, AIM_PARTS) or char:FindFirstChild("HumanoidRootPart")
@@ -7176,21 +7209,27 @@ RunService.RenderStepped:Connect(function()
     autoShootBtn.BackgroundTransparency = on and 0.15 or 0.5
 end)
 
-local window = library:window({ name = "nebula", suffix = "tech", gameInfo = "Da Strike" })
-local ICON_ID = "rbxassetid://85488859556037"
+local window = library:window({ name = "nebula.", suffix = "tech", gameInfo = "Da Strike" })
+local ICON_ID = "rbxassetid://89062511801083"
 task.defer(function()
     local root = library["items"]
     if not root then return end
     for _, d in ipairs(root:GetDescendants()) do
         if d:IsA("TextLabel") and string.find(d.Text, "nebula") then
-            d.Position = d.Position + UDim2.new(0, 30, 0, 0)
+            -- reset to left-aligned, sitting at same Y
+            d.TextXAlignment = Enum.TextXAlignment.Left
+            d.AnchorPoint = Vector2.new(0, 0.5)
+            d.Position = UDim2.new(0, 54, 0, 35)
+            d.Size = UDim2.new(1, -54, 0, 40)
+
             local icon = Instance.new("ImageLabel")
             icon.BackgroundTransparency = 1
             icon.Image = ICON_ID
-            icon.Size = UDim2.new(0, 24, 0, 24)
+            icon.Size = UDim2.new(0, 38, 0, 38)
             icon.AnchorPoint = Vector2.new(0, 0.5)
-            icon.Position = UDim2.new(0, -28, 0.5, 0)
-            icon.Parent = d
+            icon.Position = UDim2.new(0, 10, 0, 35)
+            icon.ZIndex = 10
+            icon.Parent = d.Parent
             break
         end
     end
@@ -8075,6 +8114,37 @@ local misc_m = window:tab({ name = "Misc", tabs = { "Main" } })
 local misc_a = window:tab({ name = "Animations", tabs = { "Main" } })
 local misc_ab = window:tab({ name = "Auto Buy", tabs = { "Main" } })
 local misc_hs = window:tab({ name = "Hit Sounds", tabs = { "Main" } })
+local misc_wl = window:tab({ name = "Whitelist", tabs = { "Main" } })
+local wl_sec = misc_wl:column({}):section({ name = "Whitelist", default = true })
+local wlDrop = wl_sec:dropdown({ name = "Whitelisted Players", items = wlPlayerNames(), default = {}, multi = true, callback = function(v)
+    WL.whitelist = namesFrom(v)
+end })
+wl_sec:button({ name = "Refresh Players", callback = function() wlDrop.refresh_options(wlPlayerNames()) end })
+wl_sec:button({ name = "Clear Whitelist", callback = function()
+    WL.whitelist = {}
+    pcall(function() wlDrop.set({}) end)
+end })
+
+local bl_sec = misc_wl:column({}):section({ name = "Blacklist", default = true })
+local blDrop = bl_sec:dropdown({ name = "Blacklisted Players", items = wlPlayerNames(), default = {}, multi = true, callback = function(v)
+    WL.blacklist = namesFrom(v)
+end })
+bl_sec:button({ name = "Refresh Players", callback = function() blDrop.refresh_options(wlPlayerNames()) end })
+bl_sec:button({ name = "Clear Blacklist", callback = function()
+    WL.blacklist = {}
+    pcall(function() blDrop.set({}) end)
+end })
+
+Players.PlayerAdded:Connect(function()
+    wlDrop.refresh_options(wlPlayerNames())
+    blDrop.refresh_options(wlPlayerNames())
+end)
+Players.PlayerRemoving:Connect(function(p)
+    WL.whitelist[p.Name] = nil
+    WL.blacklist[p.Name] = nil
+    wlDrop.refresh_options(wlPlayerNames())
+    blDrop.refresh_options(wlPlayerNames())
+end)
 
 local m_sec = misc_m:column({}):section({ name = "Misc", default = true })
 m_sec:toggle({ type = "toggle", name = "Rapid Fire", default = false, callback = function(v) RapidFire.setEnabled(v) end })
@@ -8323,26 +8393,23 @@ if IS_MOBILE then
     mgui.Name = "nebula_mobile"; mgui.ResetOnSpawn = false; mgui.IgnoreGuiInset = true; mgui.DisplayOrder = 1000; mgui.Parent = CoreGui
 
     local tbtn = Instance.new("TextButton")
-    tbtn.Size = UDim2.new(0, 150, 0, 44)
+    tbtn.Size = UDim2.new(0, 86, 0, 86)
     tbtn.AnchorPoint = Vector2.new(0, 0.5)
     tbtn.Position = UDim2.new(0, 16, 0.5, 0)
-    tbtn.BackgroundColor3 = Color3.fromRGB(14, 14, 16)
+    tbtn.BackgroundTransparency = 1
     tbtn.BorderSizePixel = 0
     tbtn.AutoButtonColor = false
     tbtn.Text = ""
+    tbtn.Active = true
+    tbtn.Draggable = true
     tbtn.Parent = mgui
-    Instance.new("UICorner", tbtn).CornerRadius = UDim.new(0, 6)
-    local tstroke = Instance.new("UIStroke", tbtn)
-    tstroke.Color = Color3.fromRGB(23, 23, 29); tstroke.Thickness = 1; tstroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 
-    local tlabel = Instance.new("TextLabel")
-    tlabel.Size = UDim2.new(1, 0, 1, 0)
-    tlabel.BackgroundTransparency = 1
-    tlabel.Font = Enum.Font.GothamBold
-    tlabel.TextSize = 16
-    tlabel.TextColor3 = Color3.fromRGB(177, 156, 255)
-    tlabel.Text = "nebula.tech"
-    tlabel.Parent = tbtn
+    local ticon = Instance.new("ImageLabel")
+    ticon.Size = UDim2.new(1, 0, 1, 0)
+    ticon.BackgroundTransparency = 1
+    ticon.Image = ICON_ID
+    ticon.ScaleType = Enum.ScaleType.Fit
+    ticon.Parent = tbtn
 
     local dragging, moved, dragStart, startPos = false, false, nil, nil
     tbtn.InputBegan:Connect(function(input)
