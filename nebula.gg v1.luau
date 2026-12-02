@@ -4207,6 +4207,26 @@ end)()
 local SilentAimPrediction = (function()
     local M = { enabled=false, hookInstalled=false,
         state = { target=nil, isTargetting=false, predicted_position=Vector3.new(1,1,1) } }
+
+    -- PC only check
+    local IS_MOBILE = UIS.TouchEnabled and not UIS.KeyboardEnabled
+    if IS_MOBILE then
+        function M.setEnabled() end
+        function M.setAimPart() end
+        function M.setFOV() end
+        function M.setFOVTransparency() end
+        function M.setHPrediction() end
+        function M.setVPrediction() end
+        function M.setWallCheck() end
+        function M.setKnockedCheck() end
+        function M.setForcefieldCheck() end
+        function M.setKnifeCheck() end
+        function M.setFOVVisible() end
+        function M.setFOVInnerColor() end
+        function M.setFOVOuterColor() end
+        return M
+    end
+
     local FOV_RADIUS_MULT, H_PREDICTION, V_PREDICTION = 1.5, 0.134, 0.134
     local FOV_BASE, FOV_TRANSPARENCY = 80, 0.5
     local AIM_PARTS = { "Head" }
@@ -4233,19 +4253,23 @@ local SilentAimPrediction = (function()
     local drawings
     local function ensureDrawings()
         if drawings then return end
-        local ok, Drawing = pcall(function() return loadstring(game:HttpGet("https://raw.githubusercontent.com/linemaster2/storage/main/Drawing.lua"))() end)
-        if not ok or not Drawing then return end
+        local DrawingLib = rawget(_G, "Drawing") or Drawing
+        if not DrawingLib then
+            local ok, lib = pcall(function() return loadstring(game:HttpGet("https://raw.githubusercontent.com/linemaster2/storage/main/Drawing.lua"))() end)
+            if ok and lib then DrawingLib = lib end
+        end
+        if not DrawingLib then return end
         local function mkC(filled, color, radius)
-            local c = Drawing.new("Circle"); c.Visible, c.Filled, c.Color, c.NumSides = false, filled, color, 64
+            local c = DrawingLib.new("Circle"); c.Visible, c.Filled, c.Color, c.NumSides = false, filled, color, 64
             c.Radius = radius or 1; return c
         end
         drawings = { fov_outside=mkC(false,DARK_PURPLE), fov_inside=mkC(true,DARK_PURPLE),
-            tracer=Drawing.new("Line"), center_dot=mkC(true,DARK_PURPLE,4),
+            tracer=DrawingLib.new("Line"), center_dot=mkC(true,DARK_PURPLE,4),
             pm_outline=mkC(false,WHITE,5), pm_fill=mkC(true,DARK_PURPLE,5) }
         drawings.tracer.Visible = false
     end
     
-    local function screen_center() local vp = camera.ViewportSize; return Vector2.new(vp.X/2, vp.Y/2) end
+    local function get_fov_center() local pos = UIS:GetMouseLocation(); return Vector2.new(pos.X, pos.Y) end
     local function has_char(p) return p and p.Character and p.Character:FindFirstChild("Humanoid") ~= nil end
     local function w2s(pos) local p, on = camera:WorldToViewportPoint(pos); return Vector2.new(p.X, p.Y), on and p.Z > 0 end
     
@@ -4291,7 +4315,7 @@ local SilentAimPrediction = (function()
     
     local function get_closest_player()
         if CHECK_KNIFE and local_has_knife() then return nil end
-        local center = screen_center(); local radius = FOV_BASE * FOV_RADIUS_MULT; local closest
+        local center = get_fov_center(); local radius = FOV_BASE * FOV_RADIUS_MULT; local closest
         for _, p in ipairs(Players:GetPlayers()) do
             if p == player then continue end
                         if _G.NEBULA_SKIP and _G.NEBULA_SKIP(p) then continue end
@@ -4375,7 +4399,7 @@ local SilentAimPrediction = (function()
             if not c or not c:FindFirstChild("HumanoidRootPart") then M.state.target = nil; M.state.isTargetting = false end
         end
         if M.state.isTargetting then M.state.predicted_position = get_predicted_position() end
-        local center = screen_center(); local radius = FOV_BASE * FOV_RADIUS_MULT
+        local center = get_fov_center(); local radius = FOV_BASE * FOV_RADIUS_MULT
         drawings.fov_outside.Visible = FOV_VISIBLE
         drawings.fov_outside.Radius = radius
         drawings.fov_outside.Color = FOV_OUTER_COLOR
