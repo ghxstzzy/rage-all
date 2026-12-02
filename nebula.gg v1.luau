@@ -1990,7 +1990,7 @@ ScrollBarImageColor3 = rgb(155, 150, 219);
                         FontFace = fonts.small;
                         TextColor3 = rgb(245, 245, 245);
                         BorderColor3 = rgb(0, 0, 0);
-                        Text = "Dropdown";
+                        Text = cfg.name or "Dropdown";
                         Parent = items[ "dropdown_object" ];
                         Name = "\0";
                         Size = dim2(1, 0, 0, 0);
@@ -7083,7 +7083,8 @@ local FakeAnims = (function()
         if M.enabled then apply() end
     end
     function M.reset()
-        M.current = {}; if not M.saved then saveOriginals() end
+        M.current = {}
+        saveOriginals() -- Always re-save current avatar animations as defaults
         if M.enabled then
             local animate = getAnimate()
             if animate then animate.Enabled = false; for slot, path in pairs(SLOTS) do if M.orig[slot] then local obj = resolve(animate, path); if obj and obj:IsA("Animation") then obj.AnimationId = M.orig[slot] end end end; animate.Enabled = true end
@@ -7095,18 +7096,121 @@ local FakeAnims = (function()
     return M
 end)()
 
+--armor module (MOVED UP - must exist before auto buy loop uses it)
+local ArmorModule = {}
+local ARMOR_ATTRIBUTES = {"Armor", "ArmorPercent", "ArmorPercentage", "ArmorValue", "Shield"}; local ARMOR_MAX_ATTRIBUTES = {"MaxArmor", "ArmorMax", "MaxShield"}; local ARMOR_VALUES = {"Armor", "ArmorValue", "Shield"}; local DEFAULT_MAX_ARMOR = 200
+local function findAttribute(container, names) if not container then return nil end; for _, n in ipairs(names) do local v = container:GetAttribute(n); if v ~= nil then return v, n end end return nil end
+local function findValueObject(container, names) if not container then return nil end; for _, n in ipairs(names) do local v = container:FindFirstChild(n); if v and (v:IsA("NumberValue") or v:IsA("IntValue")) then return v.Value, n, v end end return nil end
+function ArmorModule.get(targetPlayer)
+    if not targetPlayer or not targetPlayer.Parent then return nil end
+    local character = targetPlayer.Character; if not character then return nil end
+    local humanoid = character:FindFirstChildOfClass("Humanoid"); if not humanoid then return nil end
+    local armor = findAttribute(humanoid, ARMOR_ATTRIBUTES)
+    if armor ~= nil then local maxArmor = findAttribute(humanoid, ARMOR_MAX_ATTRIBUTES) or DEFAULT_MAX_ARMOR; return { percent = math.clamp((armor / maxArmor) * 100, 0, 100), current = armor, max = maxArmor } end
+    armor = findAttribute(character, ARMOR_ATTRIBUTES)
+    if armor ~= nil then local maxArmor = findAttribute(character, ARMOR_MAX_ATTRIBUTES) or DEFAULT_MAX_ARMOR; return { percent = math.clamp((armor / maxArmor) * 100, 0, 100), current = armor, max = maxArmor } end
+    for _, container in ipairs({humanoid, character}) do
+        local value = findValueObject(container, ARMOR_VALUES)
+        if value ~= nil then local maxValue = findValueObject(container, ARMOR_MAX_ATTRIBUTES); local max = maxValue or DEFAULT_MAX_ARMOR; return { percent = math.clamp((value / max) * 100, 0, 100), current = value, max = max } end
+    end
+    return { percent = 0, current = 0, max = DEFAULT_MAX_ARMOR }
+end
+function ArmorModule.getColor(percent) if percent >= 75 then return Color3.fromRGB(90, 170, 255) elseif percent >= 50 then return Color3.fromRGB(60, 130, 230) elseif percent >= 25 then return Color3.fromRGB(45, 95, 200) else return Color3.fromRGB(30, 60, 160) end end
+
 --auto buy
-local AutoBuyState = { AutoFood=false, SelectedFood="[Chicken]", AutoArmor=false, SelectedArmor="[Medium Armor]", AutoGun=false, SelectedGun="[Silencer]" }
-local function SafeFireClickDetector(padName)
-    if not padName then return false end
-    local function tryClick(obj) if not obj then return false end; local det = obj:FindFirstChildOfClass("ClickDetector") or obj:FindFirstChildWhichIsA("ClickDetector"); if det then pcall(function() fireclickdetector(det) end); return true end; return false end
+local AutoBuyState = { AutoFood=false, SelectedFood="[Pizza]", AutoArmor=false, SelectedArmor="[Medium Armor]", AutoGun=false, SelectedGun="[Silencer]" }
+local buyingFood = false
+local buyingArmor = false
+local buyingGun = false
+
+-- teleport-to-pad click function
+local function buyAt(name)
+    if type(fireclickdetector) ~= "function" then return false, "no fireclickdetector" end
     local map = Workspace:FindFirstChild("MAP")
-    if map then for _, group in ipairs({ "Pads","Shops","Shop","Items" }) do local g = map:FindFirstChild(group); if g then local pad = g:FindFirstChild(padName); if tryClick(pad) then return true end end end end
-    for _, obj in ipairs(Workspace:GetDescendants()) do if obj.Name == padName and tryClick(obj) then return true end end
+    local pads = map and map:FindFirstChild("Pads")
+    local pad = pads and pads:FindFirstChild(name)
+    if not pad then return false, "no pad " .. name end
+    local det = pad:FindFirstChildOfClass("ClickDetector")
+    if not det then return false, "no ClickDetector on " .. name end
+    local char = LP.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not root then return false, "no character" end
+
+    local saved = root.CFrame
+    local padPos = pad:GetPivot().Position
+    root.CFrame = CFrame.new(padPos + Vector3.new(0, 3, 3))
+    task.wait(0.2)
+    pcall(fireclickdetector, det)
+    task.wait(0.3)
+    if root.Parent then root.CFrame = saved end
+    return true
+end
+
+-- override so the loop uses teleporting version
+local function SafeFireClickDetector(padName) return buyAt(padName) end
+
+local function hasToolInInventory(toolName)
+    if not toolName then return false end
+    local backpack = LP:FindFirstChild("Backpack")
+    if backpack then
+        for _, tool in ipairs(backpack:GetChildren()) do
+            if tool:IsA("Tool") and tool.Name == toolName then return true end
+        end
+    end
+    local character = LP.Character
+    if character then
+        for _, tool in ipairs(character:GetChildren()) do
+            if tool:IsA("Tool") and tool.Name == toolName then return true end
+        end
+    end
     return false
 end
-task.spawn(function() while task.wait(0.5) do pcall(SafeFireClickDetector, AutoBuyState.AutoFood and AutoBuyState.SelectedFood or nil); pcall(SafeFireClickDetector, AutoBuyState.AutoArmor and AutoBuyState.SelectedArmor or nil); pcall(SafeFireClickDetector, AutoBuyState.AutoGun and AutoBuyState.SelectedGun or nil) end end)
 
+task.spawn(function()
+    while task.wait(0.5) do
+        -- auto buy food: only buy when food NOT in inventory/backpack, and not currently buying
+        if AutoBuyState.AutoFood and AutoBuyState.SelectedFood then
+            local hasFood = hasToolInInventory(AutoBuyState.SelectedFood)
+            if hasFood then
+                buyingFood = false -- reset when food appears
+            elseif not buyingFood then
+                buyingFood = true
+                pcall(SafeFireClickDetector, AutoBuyState.SelectedFood)
+            end
+        else
+            buyingFood = false -- reset when disabled
+        end
+
+        -- auto buy armor: buy when armor == 0, re-buy when lost (no one-time flag)
+        if AutoBuyState.AutoArmor and AutoBuyState.SelectedArmor then
+            local armorData = ArmorModule.get(LP)
+            local currentArmor = armorData and armorData.current or 0
+            if currentArmor == 0 then
+                if not buyingArmor then
+                    buyingArmor = true
+                    pcall(SafeFireClickDetector, AutoBuyState.SelectedArmor)
+                end
+            else
+                buyingArmor = false -- reset when armor is gained, allows re-buy when lost
+            end
+        else
+            buyingArmor = false -- reset if auto armor disabled
+        end
+
+        -- auto buy guns: only buy when gun NOT in inventory/backpack, and not currently buying
+        if AutoBuyState.AutoGun and AutoBuyState.SelectedGun then
+            local hasGun = hasToolInInventory(AutoBuyState.SelectedGun)
+            if hasGun then
+                buyingGun = false -- reset when gun appears
+            elseif not buyingGun then
+                buyingGun = true
+                pcall(SafeFireClickDetector, AutoBuyState.SelectedGun)
+            end
+        else
+            buyingGun = false -- reset when disabled
+        end
+    end
+end)
 --auto stomp
 local StompState = { Enabled=false, Mode="normal" }
 local stompLastFire, stompFirstFired = 0, false
@@ -7149,27 +7253,6 @@ local function antiStomp_OnCharacter(character)
 end
 LP.CharacterAdded:Connect(antiStomp_OnCharacter)
 if LP.Character then antiStomp_OnCharacter(LP.Character) end
-
---armor module
-local ArmorModule = {}
-local ARMOR_ATTRIBUTES = {"Armor", "ArmorPercent", "ArmorPercentage", "ArmorValue", "Shield"}; local ARMOR_MAX_ATTRIBUTES = {"MaxArmor", "ArmorMax", "MaxShield"}; local ARMOR_VALUES = {"Armor", "ArmorValue", "Shield"}; local DEFAULT_MAX_ARMOR = 200
-local function findAttribute(container, names) if not container then return nil end; for _, n in ipairs(names) do local v = container:GetAttribute(n); if v ~= nil then return v, n end end return nil end
-local function findValueObject(container, names) if not container then return nil end; for _, n in ipairs(names) do local v = container:FindFirstChild(n); if v and (v:IsA("NumberValue") or v:IsA("IntValue")) then return v.Value, n, v end end return nil end
-function ArmorModule.get(targetPlayer)
-    if not targetPlayer or not targetPlayer.Parent then return nil end
-    local character = targetPlayer.Character; if not character then return nil end
-    local humanoid = character:FindFirstChildOfClass("Humanoid"); if not humanoid then return nil end
-    local armor = findAttribute(humanoid, ARMOR_ATTRIBUTES)
-    if armor ~= nil then local maxArmor = findAttribute(humanoid, ARMOR_MAX_ATTRIBUTES) or DEFAULT_MAX_ARMOR; return { percent = math.clamp((armor / maxArmor) * 100, 0, 100), current = armor, max = maxArmor } end
-    armor = findAttribute(character, ARMOR_ATTRIBUTES)
-    if armor ~= nil then local maxArmor = findAttribute(character, ARMOR_MAX_ATTRIBUTES) or DEFAULT_MAX_ARMOR; return { percent = math.clamp((armor / maxArmor) * 100, 0, 100), current = armor, max = maxArmor } end
-    for _, container in ipairs({humanoid, character}) do
-        local value = findValueObject(container, ARMOR_VALUES)
-        if value ~= nil then local maxValue = findValueObject(container, ARMOR_MAX_ATTRIBUTES); local max = maxValue or DEFAULT_MAX_ARMOR; return { percent = math.clamp((value / max) * 100, 0, 100), current = value, max = max } end
-    end
-    return { percent = 0, current = 0, max = DEFAULT_MAX_ARMOR }
-end
-function ArmorModule.getColor(percent) if percent >= 75 then return Color3.fromRGB(90, 170, 255) elseif percent >= 50 then return Color3.fromRGB(60, 130, 230) elseif percent >= 25 then return Color3.fromRGB(45, 95, 200) else return Color3.fromRGB(30, 60, 160) end end
 
 --menu
 
@@ -7237,7 +7320,7 @@ end)
 local IS_MOBILE = UIS.TouchEnabled and not UIS.KeyboardEnabled
 --aim viewer
 local AimViewer = (function()
-    local M = { enabled = false }
+    local M = { enabled = false, whitelist = {}, aimviewAll = false }
     local lines = {}
     local folder = nil
     local conn = nil
@@ -7337,7 +7420,63 @@ local AimViewer = (function()
 
     local greenState = {}
 
+    local function hasGunEquipped(plr)
+        local char = plr.Character
+        if not char then return false end
+        for _, tool in ipairs(char:GetChildren()) do
+            if tool:IsA("Tool") then
+                local name = tool.Name
+                -- Exact gun names from the game (Da Strike)
+                local gunNames = {
+                    "[Silencer]", "[USP]", "[Tactical Shotgun]",
+                    "[Double Barrel]", "[Revolver]", "[DB]",
+                    "[Shotgun]", "[Pistol]", "[Rifle]",
+                    "[AK-47]", "[AR]", "[SMG]", "[Glock]", "[Deagle]",
+                    -- Short names / aliases
+                    "rev", "revolver", "db", "doublebarrel", "double barrel",
+                    "silencer", "usp", "tactical", "shotgun", "pistol", "rifle",
+                    "ak47", "ak-47", "ar", "smg", "glock", "deagle"
+                }
+                -- Exact match (case-insensitive)
+                local lowerName = name:lower()
+                for _, gunName in ipairs(gunNames) do
+                    if lowerName == gunName:lower() then
+                        return true
+                    end
+                end
+                -- Fallback: check for bracket notation (most guns in Da Strike use [Name])
+                if name:sub(1,1) == "[" and name:sub(-1) == "]" then
+                    -- Additional check: has AMMO or gun-like children
+                    if tool:FindFirstChild("AMMO") or tool:FindFirstChild("Clip") or tool:FindFirstChild("Fire") or tool:FindFirstChild("Shoot") then
+                        return true
+                    end
+                end
+            end
+        end
+        return false
+    end
+
+    local function shouldAimview(plr)
+        if not hasGunEquipped(plr) then
+            -- Debug: print why not showing
+            -- print("No gun equipped for " .. plr.Name)
+            return false
+        end
+        if M.aimviewAll then
+            -- print("Aimview all enabled for " .. plr.Name)
+            return true
+        end
+        local inWhitelist = M.whitelist[plr.Name] == true
+        -- if not inWhitelist then print("Not in whitelist: " .. plr.Name) end
+        return inWhitelist
+    end
+
     local function updateLine(plr, doCast)
+        if not shouldAimview(plr) then
+            local line = lines[plr]
+            if line then line.Transparency = 1 end
+            return
+        end
         local line = lines[plr]
         if not line or not line.Parent then
             line = makeLine(plr.Name)
@@ -7408,6 +7547,14 @@ local AimViewer = (function()
             if conn then conn:Disconnect(); conn = nil end
             clearLines()
         end
+    end
+
+    function M.setWhitelist(list)
+        M.whitelist = list or {}
+    end
+
+    function M.setAimviewAll(v)
+        M.aimviewAll = v and true or false
     end
 
     return M
@@ -8185,40 +8332,27 @@ m_sec:dropdown({ name = "Stomp Mode", items = { "normal", "rapid" }, default = "
 m_sec:toggle({ type = "toggle", name = "Turn off all Notifications", default = false, callback = function(v) notificationsOff = v end })
 
 local a_sec = misc_a:column({}):section({ name = "Fake Animations", default = true })
-a_sec:toggle({ type = "toggle", name = "Enable", default = false, callback = function(v) FakeAnims.setEnabled(v) end })
+a_sec:toggle({ type = "toggle", name = "Enable", default = false, callback = function(v) FakeAnims.setEnabled(v); menuNotify("fake anims", v and "enabled" or "disabled") end })
 local presetNames = {}
 for name in pairs(FakeAnims.Packages) do table.insert(presetNames, name) end
 table.sort(presetNames)
 if #presetNames > 0 then
-    a_sec:dropdown({ name = "Package", items = presetNames, default = presetNames[1], callback = function(v) FakeAnims.applyPackage(v) end })
+    a_sec:dropdown({ name = "Package", items = presetNames, default = presetNames[1], callback = function(v) FakeAnims.applyPackage(v); menuNotify("animations", v) end })
 end
 a_sec:button({ name = "Reset to Default", callback = function() FakeAnims.reset(); menuNotify("animations", "reset to defaults") end })
+a_sec:label({ name = "Per-Slot Animation" })
+local slotOrder = { "Idle1", "Walk", "Run", "Swim", "SwimIdle", "Jump", "Fall", "Climb" }
+local slotLabels = { Idle1="Idle", Walk="Walk", Run="Run", Swim="Swim", SwimIdle="Swim Idle", Jump="Jump", Fall="Fall", Climb="Climb" }
+for _, slot in ipairs(slotOrder) do
+    a_sec:dropdown({ name = slotLabels[slot], items = presetNames, default = presetNames[1], callback = function(v)
+        local pkg = FakeAnims.Packages[v]
+        if pkg and pkg[slot] then FakeAnims.setSlot(slot, pkg[slot]) end
+    end })
+end
 
 local ab_sec = misc_ab:column({}):section({ name = "Auto Buy", default = true })
 -- names match the pads in workspace.MAP.Pads
 -- walks you to the pad, fires its ClickDetector, then walks you back
-local function buyAt(name)
-    if type(fireclickdetector) ~= "function" then return false, "no fireclickdetector" end
-    local map = Workspace:FindFirstChild("MAP")
-    local pads = map and map:FindFirstChild("Pads")
-    local pad = pads and pads:FindFirstChild(name)
-    if not pad then return false, "no pad " .. name end
-    local det = pad:FindFirstChildOfClass("ClickDetector")
-    if not det then return false, "no ClickDetector on " .. name end
-    local char = LP.Character
-    local root = char and char:FindFirstChild("HumanoidRootPart")
-    if not root then return false, "no character" end
-
-    local saved = root.CFrame
-    local padPos = pad:GetPivot().Position
-    root.CFrame = CFrame.new(padPos + Vector3.new(0, 3, 3))
-    task.wait(0.2)
-    pcall(fireclickdetector, det)
-    task.wait(0.3)
-    if root.Parent then root.CFrame = saved end
-    return true
-end
-
 local function buyNow(name)
     if not name then return end
     task.spawn(function()
@@ -8226,9 +8360,6 @@ local function buyNow(name)
         menuNotify("buy", ok and ("bought " .. name) or ("failed: " .. tostring(err)))
     end)
 end
-
--- the auto buy loop in the main script calls SafeFireClickDetector, so route it through the same walk-and-click
-SafeFireClickDetector = function(padName) return buyAt(padName) end
 
 AutoBuyState.SelectedFood = "[Pizza]"
 AutoBuyState.SelectedArmor = "[Medium Armor]"
@@ -8269,6 +8400,32 @@ aa_sec:toggle({ type = "toggle", name = "Anti Aim Viewer", default = false, call
 end })
 aa_sec:dropdown({ name = "Send Position", items = { "Mouse", "Camera" }, default = "Mouse", callback = function(v) AntiAim.setMode(v) end })
 aa_sec:toggle({ type = "toggle", name = "Aim Viewer", default = false, callback = function(v) AimViewer.setEnabled(v) end })
+
+-- Aim Viewer player selector
+local aimviewDropdown = aa_sec:dropdown({
+    name = "Pick a Player to Aimview",
+    items = {},
+    default = {},
+    multi = true,
+    callback = function(v)
+        AimViewer.setWhitelist(namesFrom(v))
+    end
+})
+
+-- Refresh player list periodically
+task.spawn(function()
+    while task.wait(1) do
+        local names = {}
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if plr ~= LP then table.insert(names, plr.Name) end
+        end
+        pcall(function() aimviewDropdown.refresh_options(names) end)
+    end
+end)
+
+aa_sec:toggle({ type = "toggle", name = "Aimview All", default = false, callback = function(v) 
+    AimViewer.setAimviewAll(v) 
+end })
 
 local sn_sec = aa_col:section({ name = "Staff Notifier", default = true })
 sn_sec:toggle({ type = "toggle", name = "Staff Notifier", default = false, callback = function(v)
